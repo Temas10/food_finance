@@ -12,6 +12,14 @@ class MainApp:
         self.root.title("Учёт питания и расходов")
         self.root.geometry("1000x700")
 
+        menubar = tk.Menu(root)
+        file_menu = tk.Menu(menubar, tearoff=0)
+        file_menu.add_command(label="Обновить", command=self.refresh_all)
+        file_menu.add_separator()
+        file_menu.add_command(label="Выход", command=root.quit)
+        menubar.add_cascade(label="Файл", menu=file_menu)
+        root.config(menu=menubar)
+
         db.init_db()
 
         self.notebook = ttk.Notebook(root)
@@ -34,9 +42,8 @@ class MainApp:
         self.create_stats_tab()
 
     def create_products_tab(self):
-        form_frame = ttk.LabelFrame(self.products_frame, text="Добавить продукт (КБЖУ на 100 г)")
+        form_frame = ttk.LabelFrame(self.products_frame, text="Добавить продукт")
         form_frame.pack(fill='x', padx=10, pady=5)
-
 
         ttk.Label(form_frame, text="Название:").grid(row=0, column=0, padx=5, pady=2, sticky='w')
         self.prod_name = ttk.Entry(form_frame)
@@ -47,7 +54,7 @@ class MainApp:
         self.prod_price.grid(row=0, column=3, padx=5, pady=2)
 
         ttk.Label(form_frame, text="Ед. изм.:").grid(row=0, column=4, padx=5, pady=2, sticky='w')
-        self.prod_unit = ttk.Combobox(form_frame, values=['г', 'кг', 'шт', 'мл', 'л'], width=5)
+        self.prod_unit = ttk.Combobox(form_frame, values=['г', 'шт', 'мл'], width=5)
         self.prod_unit.grid(row=0, column=5, padx=5, pady=2)
         self.prod_unit.set('г')
 
@@ -67,39 +74,38 @@ class MainApp:
         self.prod_carb = ttk.Entry(form_frame, width=8)
         self.prod_carb.grid(row=1, column=7, padx=5, pady=2, sticky='w')
 
-        ttk.Label(form_frame, text="Вес (г/шт):").grid(row=2, column=0, padx=5, pady=2, sticky='w')
+        ttk.Label(form_frame, text="Вес упаковки (г/шт):").grid(row=2, column=0, padx=5, pady=2, sticky='w')
         self.prod_weight = ttk.Entry(form_frame, width=10)
         self.prod_weight.grid(row=2, column=1, padx=5, pady=2, sticky='w')
 
-        ttk.Button(form_frame, text="Добавить продукт", command=self.add_product).grid(row=3, column=0, columnspan=8, pady=10)
+        hint = "Для 'г' КБЖУ вводится на 100 г\nДля 'шт', 'мл' – на 1 единицу"
+        ttk.Label(form_frame, text=hint, foreground='gray').grid(row=2, column=2, columnspan=6, padx=5, pady=2, sticky='w')
 
+        ttk.Button(form_frame, text="Добавить продукт", command=self.add_product).grid(row=3, column=0, columnspan=8, pady=10)
 
         tree_frame = ttk.Frame(self.products_frame)
         tree_frame.pack(fill='both', expand=True, padx=10, pady=5)
 
         columns = ('id', 'name', 'price', 'unit', 'calories', 'proteins', 'fats', 'carbs', 'weight')
         self.prod_tree = ttk.Treeview(tree_frame, columns=columns, show='headings', height=15)
-
         self.prod_tree.heading('id', text='ID')
         self.prod_tree.heading('name', text='Название')
         self.prod_tree.heading('price', text='Цена')
         self.prod_tree.heading('unit', text='Ед.')
-        self.prod_tree.heading('calories', text='Ккал (на 100г)')
-        self.prod_tree.heading('proteins', text='Белки (на 100г)')
-        self.prod_tree.heading('fats', text='Жиры (на 100г)')
-        self.prod_tree.heading('carbs', text='Углеводы (на 100г)')
-        self.prod_tree.heading('weight', text='Вес')
-
+        self.prod_tree.heading('calories', text='Ккал')
+        self.prod_tree.heading('proteins', text='Белки')
+        self.prod_tree.heading('fats', text='Жиры')
+        self.prod_tree.heading('carbs', text='Углеводы')
+        self.prod_tree.heading('weight', text='Вес упаковки')
         self.prod_tree.column('id', width=40)
         self.prod_tree.column('name', width=120)
         self.prod_tree.column('price', width=60)
         self.prod_tree.column('unit', width=40)
-        self.prod_tree.column('calories', width=70)
-        self.prod_tree.column('proteins', width=70)
+        self.prod_tree.column('calories', width=60)
+        self.prod_tree.column('proteins', width=60)
         self.prod_tree.column('fats', width=60)
-        self.prod_tree.column('carbs', width=70)
-        self.prod_tree.column('weight', width=50)
-
+        self.prod_tree.column('carbs', width=60)
+        self.prod_tree.column('weight', width=70)
         self.prod_tree.pack(side='left', fill='both', expand=True)
 
         scrollbar = ttk.Scrollbar(tree_frame, orient='vertical', command=self.prod_tree.yview)
@@ -132,7 +138,7 @@ class MainApp:
 
         db.add_product(name, price, cal, prot, fat, carb, unit, weight)
         self.refresh_products()
-
+        self.load_products_combobox()
         self.prod_name.delete(0, tk.END)
         self.prod_price.delete(0, tk.END)
         self.prod_cal.delete(0, tk.END)
@@ -167,6 +173,7 @@ class MainApp:
         if db.delete_product(product_id):
             messagebox.showinfo("Успех", f"Продукт '{product_name}' удалён")
             self.refresh_products()
+            self.load_products_combobox()
         else:
             messagebox.showerror("Ошибка", "Не удалось удалить продукт")
 
@@ -198,22 +205,24 @@ class MainApp:
         self.ingred_product.grid(row=0, column=1, padx=5, pady=2)
         self.load_products_combobox()
 
-        ttk.Label(ingred_frame, text="Кол-во:").grid(row=0, column=2, padx=5, pady=2)
+        ttk.Label(ingred_frame, text="Количество:").grid(row=0, column=2, padx=5, pady=2)
         self.ingred_quantity = ttk.Entry(ingred_frame, width=10)
         self.ingred_quantity.grid(row=0, column=3, padx=5, pady=2)
 
-        ttk.Button(ingred_frame, text="Добавить ингредиент", command=self.add_ingredient).grid(row=0, column=4, padx=5)
+        self.use_pack_var = tk.BooleanVar()
+        self.use_pack_check = ttk.Checkbutton(ingred_frame, text="в пачках", variable=self.use_pack_var)
+        self.use_pack_check.grid(row=0, column=4, padx=5, pady=2)
 
-        self.ingred_list = ttk.Treeview(ingred_frame, columns=('product', 'quantity', 'unit'), show='headings', height=5)
+        ttk.Button(ingred_frame, text="Добавить ингредиент", command=self.add_ingredient).grid(row=0, column=5, padx=5)
+
+        self.ingred_list = ttk.Treeview(ingred_frame, columns=('product', 'quantity_display'), show='headings', height=5)
         self.ingred_list.heading('product', text='Продукт')
-        self.ingred_list.heading('quantity', text='Количество')
-        self.ingred_list.heading('unit', text='Ед.')
-        self.ingred_list.column('product', width=150)
-        self.ingred_list.column('quantity', width=80)
-        self.ingred_list.column('unit', width=50)
-        self.ingred_list.grid(row=1, column=0, columnspan=5, padx=5, pady=5, sticky='ew')
+        self.ingred_list.heading('quantity_display', text='Количество (в единицах продукта)')
+        self.ingred_list.column('product', width=200)
+        self.ingred_list.column('quantity_display', width=150)
+        self.ingred_list.grid(row=1, column=0, columnspan=6, padx=5, pady=5, sticky='ew')
 
-        ttk.Button(ingred_frame, text="Удалить выбранный", command=self.remove_ingredient).grid(row=2, column=0, columnspan=5, pady=2)
+        ttk.Button(ingred_frame, text="Удалить выбранный", command=self.remove_ingredient).grid(row=2, column=0, columnspan=6, pady=2)
 
         ttk.Button(left_frame, text="Сохранить рецепт", command=self.save_recipe).grid(row=4, column=0, columnspan=3, pady=10)
 
@@ -229,6 +238,10 @@ class MainApp:
         self.recipes_tree.column('servings', width=60)
         self.recipes_tree.pack(fill='both', expand=True)
 
+        btn_frame = ttk.Frame(right_frame)
+        btn_frame.pack(fill='x', pady=5)
+        ttk.Button(btn_frame, text="Удалить выбранный рецепт", command=self.delete_recipe).pack()
+
         info_frame = ttk.LabelFrame(right_frame, text="КБЖУ на порцию")
         info_frame.pack(fill='x', padx=5, pady=5)
 
@@ -242,7 +255,6 @@ class MainApp:
         self.carb_label.pack(anchor='w')
 
         self.recipes_tree.bind('<<TreeviewSelect>>', self.on_recipe_select)
-
         self.refresh_recipes_list()
 
     def load_products_combobox(self):
@@ -260,18 +272,34 @@ class MainApp:
         except ValueError:
             messagebox.showerror("Ошибка", "Введите корректное количество")
             return
+
         conn = db.get_connection()
         cursor = conn.cursor()
-        cursor.execute("SELECT unit FROM products WHERE name=?", (product_name,))
-        unit = cursor.fetchone()
+        cursor.execute("SELECT unit, weight FROM products WHERE name=?", (product_name,))
+        row = cursor.fetchone()
         conn.close()
-        if unit:
-            unit = unit[0]
+        if not row:
+            messagebox.showerror("Ошибка", "Продукт не найден")
+            return
+        unit, weight = row
+        weight = weight if weight else 0
+
+        if self.use_pack_var.get():
+            if weight <= 0:
+                messagebox.showerror("Ошибка", f"Для продукта '{product_name}' не указан вес упаковки. Сначала укажите вес в карточке продукта.")
+                return
+            actual_quantity = quantity * weight
+            display_text = f"{quantity} пач. → {actual_quantity} {unit}"
         else:
-            unit = '?'
-        self.ingred_list.insert('', 'end', values=(product_name, quantity, unit))
+            actual_quantity = quantity
+            display_text = f"{actual_quantity} {unit}"
+
+        item_id = self.ingred_list.insert('', 'end', values=(product_name, display_text))
+        self.ingred_list.item(item_id, tags=(product_name, actual_quantity))
+
         self.ingred_product.set('')
         self.ingred_quantity.delete(0, tk.END)
+        self.use_pack_var.set(False)
 
     def remove_ingredient(self):
         selected = self.ingred_list.selection()
@@ -292,12 +320,13 @@ class MainApp:
 
         ingredients = []
         for child in self.ingred_list.get_children():
-            values = self.ingred_list.item(child)['values']
-            product_name = values[0]
-            quantity = float(values[1])
-            product_id = self.product_names.get(product_name)
-            if product_id:
-                ingredients.append((product_id, quantity))
+            tags = self.ingred_list.item(child, 'tags')
+            if tags and len(tags) >= 2:
+                product_name = tags[0]
+                actual_quantity = float(tags[1])
+                product_id = self.product_names.get(product_name)
+                if product_id:
+                    ingredients.append((product_id, actual_quantity))
 
         if not ingredients:
             messagebox.showerror("Ошибка", "Добавьте хотя бы один ингредиент")
@@ -322,6 +351,10 @@ class MainApp:
         recipes = db.get_all_recipes()
         for _, row in recipes.iterrows():
             self.recipes_tree.insert('', 'end', values=(row['id'], row['name'], row['servings_count']))
+        self.kcal_label.config(text="Калории: --")
+        self.protein_label.config(text="Белки: --")
+        self.fat_label.config(text="Жиры: --")
+        self.carb_label.config(text="Углеводы: --")
 
     def on_recipe_select(self, event):
         selected = self.recipes_tree.selection()
@@ -340,6 +373,24 @@ class MainApp:
             self.protein_label.config(text="Белки: --")
             self.fat_label.config(text="Жиры: --")
             self.carb_label.config(text="Углеводы: --")
+
+    def delete_recipe(self):
+        selected = self.recipes_tree.selection()
+        if not selected:
+            messagebox.showerror("Ошибка", "Выберите рецепт для удаления")
+            return
+        item = self.recipes_tree.item(selected[0])
+        recipe_id = item['values'][0]
+        recipe_name = item['values'][1]
+
+        if not messagebox.askyesno("Подтверждение", f"Удалить рецепт '{recipe_name}'?"):
+            return
+
+        if db.delete_recipe(recipe_id):
+            messagebox.showinfo("Успех", f"Рецепт '{recipe_name}' удалён")
+            self.refresh_recipes_list()
+        else:
+            messagebox.showerror("Ошибка", "Не удалось удалить рецепт")
 
     def create_plan_tab(self):
         label = ttk.Label(self.plan_frame, text="Раздел в разработке")
@@ -401,10 +452,14 @@ class MainApp:
                 self.stats_tree.delete(row)
             for _, row in df.iterrows():
                 self.stats_tree.insert('', 'end', values=(row['date'], f"{row['daily_cost']:.2f}"))
-        elif period == 'неделя':
-            messagebox.showinfo("Инфо", "Недельная статистика ещё не реализована")
-        elif period == 'месяц':
-            messagebox.showinfo("Инфо", "Месячная статистика ещё не реализована")
+        else:
+            messagebox.showinfo("Инфо", f"Статистика за '{period}' ещё не реализована")
+
+    def refresh_all(self):
+        self.refresh_products()
+        self.refresh_recipes_list()
+        self.load_products_combobox()
+        messagebox.showinfo("Обновление", "Данные обновлены")
 
 if __name__ == "__main__":
     root = tk.Tk()

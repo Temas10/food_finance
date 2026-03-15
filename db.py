@@ -50,14 +50,17 @@ def init_db():
 
 # ----- ПРОДУКТЫ -----
 def add_product(name, price, calories, proteins, fats, carbs, unit, weight=None):
-    if calories is not None:
-        calories = calories / 100.0
-    if proteins is not None:
-        proteins = proteins / 100.0
-    if fats is not None:
-        fats = fats / 100.0
-    if carbs is not None:
-        carbs = carbs / 100.0
+    """
+    Добавляет продукт.
+    Для единицы 'г' КБЖУ вводятся на 100 г, внутри делятся на 100.
+    Для 'шт', 'мл' – вводятся на 1 единицу, сохраняются как есть.
+    """
+    if unit == 'г':
+        calories = calories / 100.0 if calories else 0.0
+        proteins = proteins / 100.0 if proteins else 0.0
+        fats = fats / 100.0 if fats else 0.0
+        carbs = carbs / 100.0 if carbs else 0.0
+    # для 'шт', 'мл' оставляем без изменений
 
     with get_connection() as conn:
         cursor = conn.cursor()
@@ -68,13 +71,14 @@ def add_product(name, price, calories, proteins, fats, carbs, unit, weight=None)
         conn.commit()
 
 def get_all_products():
+    """Возвращает DataFrame. Для 'г' КБЖУ умножаются на 100."""
     with get_connection() as conn:
         query = '''
             SELECT id, name, price, unit,
-                   calories * 100 AS calories,
-                   proteins * 100 AS proteins,
-                   fats * 100 AS fats,
-                   carbs * 100 AS carbs,
+                   CASE WHEN unit = 'г' THEN calories * 100 ELSE calories END AS calories,
+                   CASE WHEN unit = 'г' THEN proteins * 100 ELSE proteins END AS proteins,
+                   CASE WHEN unit = 'г' THEN fats * 100 ELSE fats END AS fats,
+                   CASE WHEN unit = 'г' THEN carbs * 100 ELSE carbs END AS carbs,
                    weight
             FROM products
             ORDER BY name
@@ -82,13 +86,13 @@ def get_all_products():
         return pd.read_sql_query(query, conn)
 
 def delete_product(product_id):
-    """Удаляет продукт по его ID."""
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("DELETE FROM products WHERE id = ?", (product_id,))
         conn.commit()
         return cursor.rowcount > 0
 
+# ----- РЕЦЕПТЫ -----
 def add_recipe(name, description, servings_count, ingredients):
     with get_connection() as conn:
         cursor = conn.cursor()
@@ -136,14 +140,17 @@ def get_recipe_nutrition(recipe_id):
                 'fats': row[3] / servings,
                 'carbs': row[4] / servings
             }
-        else:
-            return None
+        return None
 
+def delete_recipe(recipe_id):
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,))
+        conn.commit()
+        return cursor.rowcount > 0
+
+# ----- СТАТИСТИКА -----
 def get_daily_cost(start_date=None, end_date=None):
-    """
-    Возвращает DataFrame с расходами по дням.
-    Если даты не указаны – все дни.
-    """
     query = '''
         SELECT
             mp.date,
